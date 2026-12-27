@@ -579,7 +579,7 @@ views.super=()=>{const d=daftarSekolah,thn=new Date();thn.setFullYear(thn.getFul
   <div class="card"><h2>Tambah sekolah</h2><p class="mut">Nama sekolah: diawali jenjang (SD, MI, SMP, MTs, SMA, SMK, MA) agar warnanya sesuai.<br>Kuota siswa: jumlah murid terbanyak yang boleh didaftarkan.<br>Aktif sampai: batas masa pakai sekolah.<br>Admin: mengatur data dan pengaturan sekolah. Wakasis: rekap dan pelanggaran. Piket: absensi dan perizinan.<br>Nama pengguna tanpa spasi. Tiap sekolah boleh memakai nama yang sama (admin, wakasis, piket) karena dibedakan oleh NPSN. Sandi minimal 4 karakter.</p><div class="row">${isian('ns','Nama sekolah')}${isian('nn','NPSN (8 angka)')}${isian('nk','Kuota siswa','number',1000)}${isian('nt','Aktif sampai tanggal','date',iso(thn))}</div>
   ${[['admin','Admin'],['waka','Wakasis'],['piket','Piket']].map(([r,t])=>`<div class="row" style="margin-top:.5rem">${isian('e_'+r,'Nama pengguna '+t)}${isian('p_'+r,'Kata sandi '+t,'password')}</div>`).join('')}
   <p><button class="main" id="tambahsekolah">Tambah sekolah</button></p><p id="msgx" role="status"></p></div>
-  ${d.map(x=>`<div class="card"><h2>${esc(x.name)}</h2><p class="mut">NPSN ${npsnDari(x)||'belum ada'}, ${x.siswa||0} dari ${x.quota} siswa</p><div class="row"><label><input type="checkbox" id="a${x.id}" ${x.active?'checked':''}> Aktif</label>${isian('u'+x.id,'Aktif sampai','date',x.until)}${isian('q'+x.id,'Kuota','number',x.quota)}<button data-sk="${x.id}">Simpan</button></div>
+  ${d.map(x=>`<div class="card"><h2>${esc(x.name)}</h2><p class="mut">NPSN ${npsnDari(x)||'belum ada'}, ${x.siswa||0} dari ${x.quota} siswa</p><div class="row"><label><input type="checkbox" id="a${x.id}" ${x.active?'checked':''}> Aktif</label>${isian('u'+x.id,'Aktif sampai','date',x.until)}${isian('q'+x.id,'Kuota','number',x.quota)}<button data-sk="${x.id}">Simpan</button><button data-buangsekolah="${x.id}" style="color:#dc2626"><i data-lucide="trash-2"></i>Hapus sekolah</button></div>
   ${(x.akun||[]).map(a=>`<div class="row" style="margin-top:.5rem"><span style="flex:1">${esc(a.email.replace(/@(\d{8}\.)?ark\.local$/,''))} <small class="mut">${a.role}</small></span>${isian('s'+a.id,'Sandi baru','password')}<button data-sandi="${a.id}">Ganti sandi</button><button data-buang="${a.id}">Hapus akun</button></div>`).join('')}
   <div class="row" style="margin-top:.8rem">${isian('n'+x.id,'NPSN','text',npsnDari(x))}${isian('e'+x.id,'Nama pengguna baru')}${isian('p'+x.id,'Sandi (min. 10)','password')}<select id="r${x.id}" aria-label="Peran"><option value="admin">Admin</option><option value="waka">Wakasis</option><option value="piket">Piket</option></select><button data-akun="${x.id}">Tambah akun</button></div></div>`).join('')}`+kartuSandi()};
 document.addEventListener('click',async e=>{const b=e.target.closest('#gantisandi,#tambahsekolah,[data-sk],[data-sandi],[data-buang],[data-akun]');if(!b)return;
@@ -668,11 +668,10 @@ let superPilih='';
 const superDasar=views.super;
 views.super=()=>{const d=daftarSekolah;if(!d.some(x=>x.id===superPilih))superPilih=d[0]?.id||'';const x=d.find(y=>y.id===superPilih);if(!x)return superDasar();
   const akun=(x.akun||[]).map(a=>[a.id,a.email.replace(/@(\d{8}\.)?ark\.local$/,''),a.role]);
-  return superDasar()+`<div class="card"><h2>Ubah atau hapus sekolah</h2><div class="row"><select id="pilihsekolah" aria-label="Pilih sekolah">${d.map(y=>`<option value="${y.id}" ${y.id===superPilih?'selected':''}>${esc(y.name)}</option>`).join('')}</select></div>
+  return superDasar()+`<div class="card"><h2>Ubah nama sekolah dan pengguna</h2><div class="row"><select id="pilihsekolah" aria-label="Pilih sekolah">${d.map(y=>`<option value="${y.id}" ${y.id===superPilih?'selected':''}>${esc(y.name)}</option>`).join('')}</select></div>
   <div class="row" style="margin-top:.6rem">${isian('en','Nama sekolah','text',x.name)}${isian('ep','NPSN','text',npsnDari(x))}<button class="main" id="ubahsekolah">Simpan perubahan</button></div>
   ${akun.map(([id,nama,peran])=>`<div class="row" style="margin-top:.5rem">${isian('eu'+id,'Nama pengguna '+peran,'text',nama)}<button data-nama="${id}">Ubah nama</button></div>`).join('')}
-  <div class="row" style="margin-top:1rem">${isian('hk','Untuk menghapus, ketik nama sekolah persis')}<button id="hapussekolah" style="color:#dc2626">Hapus sekolah ini</button></div>
-  <p class="mut">Menghapus sekolah menghilangkan semua akun, siswa, absensi, dan pelanggarannya secara permanen.</p><p id="msge" role="status"></p></div>`};
+  <p id="msge" role="status"></p></div>`};
 document.addEventListener('change',e=>{if(e.target.id==='pilihsekolah'){superPilih=e.target.value;render()}});
 document.addEventListener('click',async e=>{const b=e.target.closest('#ubahsekolah,#hapussekolah,[data-nama]');if(!b)return;
   const v=i=>(document.getElementById(i)?.value||'').trim(),info=t=>{const h=$('#msge')||$('#msgx');if(h){h.textContent=t;h.scrollIntoView({block:'center'})}};
@@ -712,6 +711,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-geser-bln]
 // Rekap absen: hari libur tidak dihitung, ditambah hari efektif dan persentase hadir
 const rekapDasar=rekap;rekap=function(){const [a,b]=rentang(),h=iso(new Date()),penuh=efektif(a,b),lewat=a>h?0:efektif(a,b<h?b:h);
   return rekapDasar().map(r=>[...r,penuh,lewat?Math.min(100,Math.round((r[3]+r[4])*100/lewat))+'%':'-'])};
+// Hapus sekolah langsung dari kartunya: tekan dua kali
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-buangsekolah]');if(!b)return;
+  const x=daftarSekolah.find(y=>y.id===b.dataset.buangsekolah);if(!x)return;
+  if(!b.dataset.yakin){b.dataset.yakin=Date.now();b.textContent=`Tekan lagi: hapus permanen ${x.name}`;setTimeout(()=>{if(b.isConnected){delete b.dataset.yakin;b.textContent='Hapus sekolah'}},6000);return}
+  if(Date.now()-b.dataset.yakin<800)return; // cegah klik ganda tidak sengaja
+  const info=t=>{const h=$('#msgx');if(h){h.textContent=t;h.scrollIntoView({block:'center'})}};
+  try{cek(await sb.rpc('ark_super_hapus_sekolah',{p_id:x.id,p_konfirmasi:x.name}));await muatData();render();info(x.name+' dihapus.')}catch(err){info(err.message)}});
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
