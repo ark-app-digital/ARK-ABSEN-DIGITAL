@@ -62,6 +62,7 @@ footer{text-align:center;padding:1.2rem}footer b{color:#e11d48}
 .dua{display:grid;grid-template-columns:2fr 1fr;gap:.8rem}@media(max-width:900px){.dua{grid-template-columns:1fr}}
 .donat{width:190px;height:190px;border-radius:50%;margin:1.5rem auto;display:grid;place-items:center}.donat div{width:132px;height:132px;border-radius:50%;background:var(--bg);display:grid;place-content:center;text-align:center}.donat b{font-size:1.8rem}
 .perkelas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.8rem}.perkelas small{float:right}
+.row>label.isi{flex:1;min-width:150px;font-size:.85rem;font-weight:600}.row>label.isi input{width:100%;font-weight:400}.row:has(>.isi){align-items:flex-end}
 </style></head><body><div id="splash" onclick="this.remove()"><div class="hero"><div><img id="splashimg" alt="Logo ARK APP"></div><i style="left:-18px;top:12%"></i><i style="right:-20px;top:30%;animation-delay:.6s"></i><i style="left:-8px;bottom:22%;animation-delay:1.2s"></i><span></span></div><div class="bar"><i></i></div><small style="color:inherit">Memuat ARK Absen dan Kesiswaan Digital</small></div><aside id="side" aria-label="Menu utama"><div class="brand"><span class="logo" id="lg"></span><b id="who"></b><button id="close" aria-label="Tutup menu"><i data-lucide="x"></i></button></div>
 <div class="credit">Creative Design By : <b>ARK Aka/Red Ranger</b></div><nav id="nav"></nav></aside><div id="shade"></div>
 <div class="wrap"><main>
@@ -81,7 +82,8 @@ const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storage:gudang,s
 const cek=({data,error})=>{if(error)throw new Error(/jwt|session/i.test(error.message)?'SESI':error.message);return data};
 async function run(f,a,b){
   if(f==='masuk'){simpanSesi=false;localStorage.removeItem('arkSesi');const {error}=await sb.auth.signInWithPassword({email:a.trim(),password:b});if(error)throw new Error('Email atau kata sandi salah.');return 'ok'}
-  if(f==='muat'){const x=cek(await sb.rpc('ark_muat'));daftarSekolah=x.daftar||[];
+  if(f==='muat'){const x=cek(await sb.rpc('ark_muat'));
+    if((x.peran==='super')!==halSuper()){await sb.auth.signOut({scope:'local'});localStorage.removeItem('arkSesi');throw new Error(halSuper()?'Halaman ini khusus Super Admin.':'Akun ini tidak bisa masuk dari halaman sekolah.')}daftarSekolah=x.daftar||[];
     if(x.peran==='piket'){simpanSesi=true;if(mem.arkSesi)localStorage.setItem('arkSesi',mem.arkSesi)}return x}
   if(f==='simpan')return cek(await sb.rpc('ark_simpan',{ubah:b}));
   return 'ok'}
@@ -562,12 +564,12 @@ views.dash=()=>{const ids=Object.keys(kelas),total=ids.length,st=k=>db.att[k]?.s
 
 const kartuSandi=`<div class="card"><h2>Ganti kata sandi saya</h2><div class="row"><input id="sandibaru" type="password" placeholder="Minimal 10 karakter" aria-label="Kata sandi baru"><button id="gantisandi">Ganti</button></div><p id="msgs" role="status"></p></div>`;
 const setSb=views.set;views.set=()=>setSb()+kartuSandi;
-const isian=(id,ph,type='text',val='')=>`<input id="${id}" type="${type}" placeholder="${ph}" aria-label="${ph}" value="${esc(val)}" autocomplete="new-password">`;
+const isian=(id,ph,type='text',val='')=>`<label class="isi">${ph}<br><input id="${id}" type="${type}" value="${esc(val)}" autocomplete="new-password"></label>`;
 const panggil=async body=>{const {error}=await sb.functions.invoke('kelola-akun',{body});if(!error)return;let m=error.message;try{m=(await error.context.json()).error||m}catch(e){}throw new Error(m)};
 views.super=()=>{const d=daftarSekolah,thn=new Date();thn.setFullYear(thn.getFullYear()+1);
   return `<div class="stats">${[['Sekolah',d.length],['Aktif',d.filter(x=>x.active).length],['Total siswa',d.reduce((n,x)=>n+(x.siswa||0),0)]].map(([t,n])=>`<div class="card"><span>${t}</span><b>${n}</b></div>`).join('')}</div>
-  <div class="card"><h2>Tambah sekolah</h2><div class="row">${isian('ns','Nama sekolah')}${isian('nk','Kuota siswa','number',1000)}${isian('nt','Aktif sampai','date',iso(thn))}</div>
-  ${[['admin','Admin'],['waka','Wakasis'],['piket','Piket']].map(([r,t])=>`<div class="row" style="margin-top:.5rem">${isian('e_'+r,'Email '+t,'email')}${isian('p_'+r,'Sandi '+t+' (min. 10)','password')}</div>`).join('')}
+  <div class="card"><h2>Tambah sekolah</h2><p class="mut">Nama sekolah: diawali jenjang (SD, MI, SMP, MTs, SMA, SMK, MA) agar warnanya sesuai.<br>Kuota siswa: jumlah murid terbanyak yang boleh didaftarkan.<br>Aktif sampai: batas masa pakai sekolah.<br>Admin: mengatur data dan pengaturan sekolah. Wakasis: rekap dan pelanggaran. Piket: absensi dan perizinan.<br>Email dipakai untuk login; tiap akun harus berbeda. Sandi minimal 10 karakter.</p><div class="row">${isian('ns','Nama sekolah')}${isian('nk','Kuota siswa','number',1000)}${isian('nt','Aktif sampai tanggal','date',iso(thn))}</div>
+  ${[['admin','Admin'],['waka','Wakasis'],['piket','Piket']].map(([r,t])=>`<div class="row" style="margin-top:.5rem">${isian('e_'+r,'Email login '+t,'email')}${isian('p_'+r,'Kata sandi '+t,'password')}</div>`).join('')}
   <p><button class="main" id="tambahsekolah">Tambah sekolah</button></p><p id="msgx" role="status"></p></div>
   ${d.map(x=>`<div class="card"><h2>${esc(x.name)}</h2><p class="mut">${x.siswa||0} dari ${x.quota} siswa</p><div class="row"><label><input type="checkbox" id="a${x.id}" ${x.active?'checked':''}> Aktif</label>${isian('u'+x.id,'Aktif sampai','date',x.until)}${isian('q'+x.id,'Kuota','number',x.quota)}<button data-sk="${x.id}">Simpan</button></div>
   ${(x.akun||[]).map(a=>`<div class="row" style="margin-top:.5rem"><span style="flex:1">${esc(a.email)} <small class="mut">${a.role}</small></span>${isian('s'+a.id,'Sandi baru','password')}<button data-sandi="${a.id}">Ganti sandi</button><button data-buang="${a.id}">Hapus akun</button></div>`).join('')}
@@ -621,6 +623,12 @@ document.addEventListener('click',e=>{if(e.target.closest('#wtpl'))unduh('templa
     if(c.length!==1||!/^62\d{8,13}$/.test(hp))return salah.push(i+1);
     const v=kelas[c[0]].slice();while(v.length<9)v.push('');v[8]=hp;kelas[c[0]]=v;n++});
   save();render();$('#msgw').textContent=n+' nomor disimpan.'+(salah.length?' Baris dilewati: '+salah.slice(0,10).join(', ')+'.':'')});
+// Halaman login Super Admin terpisah: alamat aplikasi diakhiri #super
+function halSuper(){return location.hash==='#super'}
+addEventListener('hashchange',()=>location.reload());
+const renderSekolah=render;render=function(){renderSekolah();const sp=halSuper()&&!sid;$('#auth').hidden=sp;if(!sp)return;
+  $('#who').textContent='Super Admin';$('#ava').textContent='S';$('#judul').textContent='Login Super Admin';$('#sa').textContent='Khusus pemilik platform';
+  const h=$('#view h2');if(h)h.textContent='Masuk Super Admin';$('#view small')?.remove()};
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
@@ -670,5 +678,5 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='logo'&&t.files[0])pasangLogo(t.files[0]);
   if(t.id==='jr'){jenisRekap=t.value;render()}
   if(t.id==='tr'&&t.value){tglRekap=t.value;render()}});
-render();if(localStorage.getItem('arkSesi'))mulai('lanjut');
+render();if(localStorage.getItem('arkSesi')&&!halSuper())mulai('lanjut');
 </script></body></html>
