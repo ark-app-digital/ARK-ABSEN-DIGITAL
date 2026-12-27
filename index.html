@@ -754,6 +754,18 @@ document.addEventListener('click',async e=>{const b=e.target.closest('#atambah,[
     else if(d.gsandi)await layanan({aksi:'sandi',id:d.gsandi,password:sandiAkun(document.getElementById('as'+d.gsandi).value)});
     else{if(!d.yakin){d.yakin=1;b.textContent='Yakin?';return}await layanan({aksi:'hapus',id:d.ghapus})}
     infoAkun('Tersimpan.');muatAkun()}catch(x){infoAkun(x.message)}});
+// Sub menu Pengaturan: satu bagian per halaman, kata sandi paling bawah
+let subSet='sekolah';
+const SUB=[['sekolah','Identitas Sekolah','building-2',/^Identitas/],['logo','Logo','image',/^Logo/],['piket','Guru Piket','users',/guru piket/i],['akun','Akun Pengguna','user-plus',/^Akun/],['sandi','Ganti Kata Sandi','key-round',/^Ganti kata sandi/]];
+const renderSub=render;render=function(){renderSub();if(tab!=='set')return;
+  const induk=$('#nav [data-tab="set"]');if(!induk)return;
+  induk.insertAdjacentHTML('afterend',`<div style="display:flex;flex-direction:column;gap:2px;margin-left:1.4rem;border-left:2px solid rgba(255,255,255,.25);padding-left:.4rem">${SUB.map(([k,t,i])=>`<button data-sub="${k}" class="${k===subSet?'on':''}" style="font-size:.9rem;padding:.45rem .6rem"><i data-lucide="${i}"></i>${t}</button>`).join('')}</div>`);
+  const kartu=[...$('#view').children].filter(c=>c.classList.contains('card')),pola=SUB.find(s=>s[0]===subSet)[3];
+  for(const c of kartu){const judul=c.querySelector('h2')?.textContent||'';c.hidden=!pola.test(judul);if(/^Ganti kata sandi/.test(judul))$('#view').append(c)}
+  $('#judul').textContent=SUB.find(s=>s[0]===subSet)[1];if(window.lucide)lucide.createIcons()};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sub],[data-tab="set"]');if(!b)return;
+  if(b.dataset.sub){subSet=b.dataset.sub;document.body.classList.remove('open');render();window.scrollTo?.(0,0)}
+  else if(matchMedia('(max-width:800px)').matches)document.body.classList.add('open')});
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
