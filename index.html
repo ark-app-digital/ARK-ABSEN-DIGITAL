@@ -63,6 +63,7 @@ footer{text-align:center;padding:1.2rem}footer b{color:#e11d48}
 .donat{width:190px;height:190px;border-radius:50%;margin:1.5rem auto;display:grid;place-items:center}.donat div{width:132px;height:132px;border-radius:50%;background:var(--bg);display:grid;place-content:center;text-align:center}.donat b{font-size:1.8rem}
 .perkelas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.8rem}.perkelas small{float:right}
 .row>label.isi{flex:1;min-width:150px;font-size:.85rem;font-weight:600}.row>label.isi input{width:100%;font-weight:400}.row:has(>.isi){align-items:flex-end}
+body.bersih #side,body.bersih #shade,body.bersih #menu,body.bersih #sa,body.bersih #auth,body.bersih #ava{display:none!important}body.bersih .wrap{margin-left:0}body.bersih header{max-width:360px;margin-inline:auto}
 </style></head><body><div id="splash" onclick="this.remove()"><div class="hero"><div><img id="splashimg" alt="Logo ARK APP"></div><i style="left:-18px;top:12%"></i><i style="right:-20px;top:30%;animation-delay:.6s"></i><i style="left:-8px;bottom:22%;animation-delay:1.2s"></i><span></span></div><div class="bar"><i></i></div><small style="color:inherit">Memuat ARK Absen dan Kesiswaan Digital</small></div><aside id="side" aria-label="Menu utama"><div class="brand"><span class="logo" id="lg"></span><b id="who"></b><button id="close" aria-label="Tutup menu"><i data-lucide="x"></i></button></div>
 <div class="credit">Creative Design By : <b>ARK Aka/Red Ranger</b></div><nav id="nav"></nav></aside><div id="shade"></div>
 <div class="wrap"><main>
@@ -601,13 +602,20 @@ const panel=document.createElement('div');panel.id='kamera';panel.className='car
 panel.innerHTML='<div class="row"><select id="pilihkamera" aria-label="Pilih kamera"><option value="">Kamera belakang / bawaan</option></select><button id="tombolkamera">Matikan kamera</button></div><div id="reader" style="max-width:420px;margin:.6rem auto"></div><p id="hasil" role="status" style="text-align:center;font-size:1.1rem;font-weight:700"></p>';
 $('#view').before(panel);
 const hasil=t=>{$('#hasil').textContent=t};
+function sebabKamera(e){const t=String(e&&(e.name||'')+' '+(e.message||e));
+  if(!window.isSecureContext)return 'Kamera hanya jalan di alamat https://';
+  if(/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(navigator.userAgent))return 'Buka alamat ini di Chrome atau Safari, bukan dari dalam aplikasi chat.';
+  if(/NotAllowed|Permission/i.test(t))return 'Izin kamera ditolak. Ketuk ikon di samping alamat web, izinkan Kamera, lalu muat ulang.';
+  if(/NotReadable|TrackStart/i.test(t))return 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu tekan Nyalakan kamera.';
+  if(/NotFound|Overconstrained/i.test(t))return 'Kamera tidak ditemukan. Tekan Nyalakan kamera untuk mencoba lagi.';
+  return 'Kamera gagal: '+t.slice(0,120)}
 async function aturKamera(){const tampil=!!sid&&tab==='scan'&&mode==='qr',mau=tampil&&!kameraMati;panel.hidden=!tampil;
   $('#tombolkamera').textContent=kameraMati?'Nyalakan kamera':'Matikan kamera';if(sibuk||mau===!!cam)return;sibuk=true;
   try{if(mau){const c=new Html5Qrcode('reader'),id=localStorage.arkKamera;
       await c.start(id||{facingMode:'environment'},{fps:10,qrbox:220},t=>{const k=t.trim().toUpperCase();if(k===terakhir&&Date.now()-waktuScan<5000)return;terakhir=k;waktuScan=Date.now();catat(k)});cam=c;
       const s=$('#pilihkamera');if(s.options.length<2)for(const x of await Html5Qrcode.getCameras())s.add(new Option(x.label||x.id,x.id,false,x.id===id))}
     else{const c=cam;cam=null;await c.stop()}}
-  catch(e){kameraMati=true;localStorage.removeItem('arkKamera');hasil('Kamera tidak tersedia atau izinnya ditolak. Scanner USB tetap bisa dipakai.')}
+  catch(e){kameraMati=true;localStorage.removeItem('arkKamera');hasil(sebabKamera(e))}
   sibuk=false;aturKamera()}
 panel.addEventListener('change',async e=>{if(e.target.id!=='pilihkamera')return;localStorage.arkKamera=e.target.value;kameraMati=true;await aturKamera();setTimeout(()=>{kameraMati=false;aturKamera()},500)});
 panel.addEventListener('click',e=>{if(e.target.closest('#tombolkamera')){kameraMati=!kameraMati;aturKamera()}});
@@ -648,6 +656,32 @@ new MutationObserver(()=>{for(const i of document.querySelectorAll('#view input[
 // Admin baru: isi NPSN pengaturan dari NPSN yang dipakai saat login
 const mulaiAsli=mulai;mulai=async function(...a){const ok=await mulaiAsli(...a);if(ok&&user==='Admin Sekolah'&&!db.school.npsn&&localStorage.arkNpsn){db.school.npsn=localStorage.arkNpsn;save();render()}return ok};
 const npsnDari=x=>(x.akun||[]).map(a=>a.email.match(/@(\d{8})\.ark\.local$/)?.[1]).find(Boolean)||'';
+// Super Admin: ubah dan hapus data yang sudah ada
+let superPilih='';
+const superDasar=views.super;
+views.super=()=>{const d=daftarSekolah;if(!d.some(x=>x.id===superPilih))superPilih=d[0]?.id||'';const x=d.find(y=>y.id===superPilih);if(!x)return superDasar();
+  const akun=(x.akun||[]).map(a=>[a.id,a.email.replace(/@(\d{8}\.)?ark\.local$/,''),a.role]);
+  return superDasar()+`<div class="card"><h2>Ubah atau hapus sekolah</h2><div class="row"><select id="pilihsekolah" aria-label="Pilih sekolah">${d.map(y=>`<option value="${y.id}" ${y.id===superPilih?'selected':''}>${esc(y.name)}</option>`).join('')}</select></div>
+  <div class="row" style="margin-top:.6rem">${isian('en','Nama sekolah','text',x.name)}${isian('ep','NPSN','text',npsnDari(x))}<button class="main" id="ubahsekolah">Simpan perubahan</button></div>
+  ${akun.map(([id,nama,peran])=>`<div class="row" style="margin-top:.5rem">${isian('eu'+id,'Nama pengguna '+peran,'text',nama)}<button data-nama="${id}">Ubah nama</button></div>`).join('')}
+  <div class="row" style="margin-top:1rem">${isian('hk','Untuk menghapus, ketik nama sekolah persis')}<button id="hapussekolah" style="color:#dc2626">Hapus sekolah ini</button></div>
+  <p class="mut">Menghapus sekolah menghilangkan semua akun, siswa, absensi, dan pelanggarannya secara permanen.</p><p id="msge" role="status"></p></div>`};
+document.addEventListener('change',e=>{if(e.target.id==='pilihsekolah'){superPilih=e.target.value;render()}});
+document.addEventListener('click',async e=>{const b=e.target.closest('#ubahsekolah,#hapussekolah,[data-nama]');if(!b)return;
+  const v=i=>(document.getElementById(i)?.value||'').trim(),info=t=>{const h=$('#msge')||$('#msgx');if(h){h.textContent=t;h.scrollIntoView({block:'center'})}};
+  try{if(b.id==='ubahsekolah')cek(await sb.rpc('ark_super_ubah_sekolah',{p_id:superPilih,p_nama:v('en'),p_npsn:v('ep')}));
+    else if(b.id==='hapussekolah')cek(await sb.rpc('ark_super_hapus_sekolah',{p_id:superPilih,p_konfirmasi:v('hk')}));
+    else cek(await sb.rpc('ark_super_ubah_akun',{p_user:b.dataset.nama,p_nama:v('eu'+b.dataset.nama)}));
+    await muatData();render();info(b.id==='hapussekolah'?'Sekolah dihapus.':'Perubahan disimpan.')}
+  catch(x){info(x.message)}});
+// Halaman login tidak menampilkan informasi sekolah apa pun
+const renderPenuh=render;render=function(){renderPenuh();const bersih=tab==='login';document.body.classList.toggle('bersih',bersih);if(!bersih)return;
+  document.body.classList.remove('open');const w=$('#warna');if(w)w.textContent='';
+  if(sid&&!user&&!$('#kembalipiket'))$('#view').insertAdjacentHTML('beforeend',`<div class="row" style="max-width:360px;margin:.8rem auto;justify-content:center"><button id="kembalipiket">Kembali ke absensi piket</button><button id="keluarpiket">Keluar dari perangkat ini</button></div>`)};
+document.addEventListener('click',e=>{const b=e.target.closest('#kembalipiket,#keluarpiket');if(!b)return;
+  if(b.id==='kembalipiket'){tab='scan';render();return}
+  if(!b.dataset.yakin){b.dataset.yakin=1;b.textContent='Tekan lagi untuk keluar';return}
+  keluar()});
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
