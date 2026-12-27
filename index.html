@@ -135,7 +135,7 @@ function tabel(){
   const semua=[...new Set(Object.values(kelas).map(v=>v[1]))].sort((a,b)=>tingkat(a)-tingkat(b)||a.localeCompare(b,'id',{numeric:true}));
   if(!semua.includes(kelasTabel))kelasTabel='';
   const daftar=urutNama().filter(([,v])=>!kelasTabel||v[1]===kelasTabel),sudah=daftar.filter(([k])=>db.att[k]).length;
-  const r=daftar.map(([k,v])=>{const a=db.att[k]||{};return `<tr><td>${esc(v[0])}<br><small>${k}</small></td><td>${esc(v[1])}</td><td>${a.status||'Belum absen'}${a.late?` (${a.late} mnt)`:''}</td><td>${a.in||'-'}</td><td>${a.out||'-'}</td><td>${a.via||'-'}</td>${user&&user!=='Wali Kelas'?`<td>${a.status?`<button data-abs="${k}">Hapus absen</button> ${a.out?`<button data-plg="${k}">Hapus pulang</button>`:''}`:''}</td>`:''}</tr>`}).join('');
+  const r=daftar.map(([k,v])=>{const a=db.att[k]||{};return `<tr><td>${esc(v[0])}<br><small>${k}</small></td><td>${esc(v[1])}</td><td>${a.status||'Belum absen'}${a.late?` (${a.late} mnt)`:''}</td><td>${a.in||'-'}</td><td>${a.out||'-'}${a.ket?`<br><small>${esc(a.ket)}</small>`:''}</td><td>${a.via||'-'}</td>${user&&user!=='Wali Kelas'?`<td>${a.status?`<button data-abs="${k}">Hapus absen</button> ${a.out?`<button data-plg="${k}">Hapus pulang</button>`:''}`:''}</td>`:''}</tr>`}).join('');
   return `<div class="card"><h2>Kehadiran hari ini</h2><div class="row"><select id="tk" aria-label="Pilih kelas"><option value="">Semua kelas</option>${semua.map(n=>`<option ${n===kelasTabel?'selected':''}>${esc(n)}</option>`).join('')}</select></div><p class="mut">${sudah} dari ${daftar.length} siswa sudah tercatat</p><div class="scroll"><table><tr><th>Siswa</th><th>Kelas</th><th>Status</th><th>Masuk</th><th>Pulang</th><th>Metode</th>${user&&user!=='Wali Kelas'?'<th>Koreksi</th>':''}</tr>${r}</table></div></div>`;
 }
 
@@ -709,7 +709,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-geser-bln]
   if(d.hari){const l={...db.school.libur};if(l[d.hari])delete l[d.hari];else l[d.hari]=$('#ketlibur').value.trim()||'Libur';db.school.libur=l;save();render();return}
   if(!user)return;
   if(!d.yakin){d.yakin=1;b.textContent='Yakin?';return}
-  if(d.abs)delete db.att[d.abs];else delete db.att[d.plg].out;save();render()});
+  if(d.abs)delete db.att[d.abs];else{delete db.att[d.plg].out;delete db.att[d.plg].ket}save();render()});
 // Rekap absen: hari libur tidak dihitung, ditambah hari efektif dan persentase hadir
 const rekapDasar=rekap;rekap=function(){const [a,b]=rentang(),h=iso(new Date()),penuh=efektif(a,b),lewat=a>h?0:efektif(a,b<h?b:h);
   return rekapDasar().map(r=>[...r,penuh,lewat?Math.min(100,Math.round((r[3]+r[4])*100/lewat))+'%':'-'])};
@@ -766,6 +766,33 @@ const renderSub=render;render=function(){renderSub();if(tab!=='set')return;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sub],[data-tab="set"]');if(!b)return;
   if(b.dataset.sub){subSet=b.dataset.sub;document.body.classList.remove('open');render();window.scrollTo?.(0,0)}
   else if(matchMedia('(max-width:800px)').matches)document.body.classList.add('open')});
+// Scan E-Pass: catat pulang beserta alasannya (Keluar kelas: catat kembali)
+const catatKartu=catat;
+catat=function(kode,status,via){if(!/^ARK-/.test(kode))return catatKartu(kode,status,via);
+  const p=db.permits.find(x=>x.id===kode),m=p&&kelas[p.kode],t=jam();let teks,ok=false,kirimWa=false;
+  if(!m)teks='E-Pass tidak berlaku hari ini';
+  else if(p.jenis==='Keluar kelas'){if(p.back)teks=m[0]+' sudah tercatat kembali';else{p.back=t;ok=true;teks=m[0]+' kembali ke kelas '+t}}
+  else if(db.att[p.kode]?.out)teks=m[0]+' sudah tercatat pulang '+db.att[p.kode].out;
+  else{const a=db.att[p.kode]||{in:'',late:0,via:'QR',status:p.jenis==='Pulang karena sakit'?'Sakit':'Izin'},ket=p.jenis+': '+p.alasan;
+    a.out=t;a.ket=ket;db.att[p.kode]=a;p.pulang=t;ok=true;kirimWa=!!a.in;teks=m[0]+' pulang '+t+' ('+ket+')'}
+  if(ok)save();render();bip(ok);const h=$('#hasil');if(h)h.textContent=teks;const g=$('#msg');if(g)g.textContent=teks;
+  if(kirimWa){const body={kode:p.kode,tgl:kunci};antrean.then(()=>sb.functions.invoke('kirim-wa',{body}))}};
+// Cetak E-Pass: printer struk 58/80 mm atau printer biasa
+const epassDasar=epass;
+epass=function(p){epassDasar(p);const el=$('#pass');el.insertAdjacentHTML('beforeend',`<br><br><small style="color:#000">${p.jenis==='Keluar kelas'?'Pindai saat kembali ke kelas':'Pindai di gerbang saat pulang'}</small>`);
+  el.insertAdjacentHTML('afterend','<div class="row noprint" style="justify-content:center;margin-top:.6rem"><button class="main" data-cetak="58">Cetak struk 58 mm</button><button data-cetak="80">Cetak struk 80 mm</button><button data-cetak="a4">Printer biasa</button></div>')};
+function cetakPass(ukuran){const asal=$('#pass');if(!asal)return;$('#cetak')?.remove();$('#gayacetak')?.remove();
+  const salin=asal.cloneNode(true);salin.removeAttribute('id');
+  const c=asal.querySelector('#qr canvas'),q=salin.querySelector('#qr');if(c&&q)q.innerHTML=`<img src="${c.toDataURL()}" alt="QR E-Pass">`;
+  const kotak=document.createElement('div');kotak.id='cetak';kotak.append(salin);document.body.append(kotak);
+  const lebar={58:48,80:72,a4:90}[ukuran],gaya=document.createElement('style');gaya.id='gayacetak';
+  gaya.textContent=`#cetak{position:fixed;left:-999px;top:0}#cetak>div{width:${lebar}mm;margin:0 auto;padding:2mm;background:#fff;color:#000;text-align:center;font:${ukuran==='58'?11:13}px/1.35 monospace}#cetak img{width:${ukuran==='58'?32:40}mm;height:auto;margin:2mm auto;display:block}#cetak hr{border:0;border-top:1px dashed #000}
+  @media print{html,body{background:#fff!important;min-height:0;padding:0!important;margin:0}body>*:not(#cetak){display:none!important}#cetak{position:static}}`;
+  document.head.append(gaya);
+  if(ukuran!=='a4'){const tinggi=Math.ceil(kotak.firstChild.offsetHeight*0.2646)+8;gaya.textContent+=`@page{size:${ukuran}mm ${Math.max(tinggi,80)}mm;margin:0}`}else gaya.textContent+='@page{size:auto;margin:12mm}';
+  const img=kotak.querySelector('img'),jalan=()=>window.print();if(img&&!img.complete)img.onload=jalan;else jalan()}
+addEventListener('afterprint',()=>{$('#cetak')?.remove();$('#gayacetak')?.remove()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cetak]');if(b)cetakPass(b.dataset.cetak)});
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
