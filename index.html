@@ -78,12 +78,15 @@ const kunci=iso(new Date());
 let jenisRekap='minggu',tglRekap=kunci;
 // Nama pengguna tanpa email: di belakang layar diberi akhiran @ark.local
 function surel(u){u=String(u).trim().toLowerCase();if(u.includes('@'))return u;if(!/^[a-z0-9._-]{3,30}$/.test(u))throw new Error('Nama pengguna 3-30 karakter: huruf, angka, titik, atau garis, tanpa spasi.');return u+'@ark.local'}
+// Sandi akun sekolah boleh 4 karakter: diberi akhiran tetap agar diterima Supabase
+const sandiAkun=p=>{if(String(p).length<4)throw new Error('Kata sandi minimal 4 karakter.');return p+'::arkabsen'};
 const mem={};let simpanSesi=false,daftarSekolah=[];
 const gudang={getItem:k=>mem[k]??localStorage.getItem(k),setItem:(k,v)=>{mem[k]=v;if(simpanSesi||localStorage.getItem(k))localStorage.setItem(k,v)},removeItem:k=>{delete mem[k];localStorage.removeItem(k)}};
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storage:gudang,storageKey:'arkSesi'}});
 const cek=({data,error})=>{if(error)throw new Error(/jwt|session/i.test(error.message)?'SESI':error.message);return data};
 async function run(f,a,b){
-  if(f==='masuk'){simpanSesi=false;localStorage.removeItem('arkSesi');const {error}=await sb.auth.signInWithPassword({email:surel(a),password:b});if(error)throw new Error('Nama pengguna atau kata sandi salah.');return 'ok'}
+  if(f==='masuk'){simpanSesi=false;localStorage.removeItem('arkSesi');const masukDengan=p=>sb.auth.signInWithPassword({email:surel(a),password:p});
+    let {error}=await masukDengan(halSuper()?b:b+'::arkabsen');if(error&&!halSuper())({error}=await masukDengan(b));if(error)throw new Error('Nama pengguna atau kata sandi salah.');return 'ok'}
   if(f==='muat'){const x=cek(await sb.rpc('ark_muat'));
     if((x.peran==='super')!==halSuper()){await sb.auth.signOut({scope:'local'});localStorage.removeItem('arkSesi');throw new Error(halSuper()?'Halaman ini khusus Super Admin.':'Akun ini tidak bisa masuk dari halaman sekolah.')}daftarSekolah=x.daftar||[];
     if(x.peran==='piket'){simpanSesi=true;if(mem.arkSesi)localStorage.setItem('arkSesi',mem.arkSesi)}return x}
@@ -564,30 +567,30 @@ views.dash=()=>{const ids=Object.keys(kelas),total=ids.length,st=k=>db.att[k]?.s
   <div class="card"><h2>Komposisi hari ini</h2><div class="donat" style="background:conic-gradient(${total?irisan:'#94a3b8 0 100%'})"><div><b>${total}</b><small>murid</small></div></div></div></div>
   <div class="card"><h2>Kehadiran per kelas</h2><div class="perkelas">${Object.entries(per).sort((a,b)=>a[0].localeCompare(b[0],'id',{numeric:true})).map(([k,[h,t]])=>`<div><span>${esc(k)}</span><small class="mut">${h}/${t}</small><div class="bilah"><u style="width:${Math.round(h*100/t)}%;background:${w[0]}"></u></div></div>`).join('')}</div></div>${tabel()}`};
 
-const kartuSandi=`<div class="card"><h2>Ganti kata sandi saya</h2><div class="row"><input id="sandibaru" type="password" placeholder="Minimal 10 karakter" aria-label="Kata sandi baru"><button id="gantisandi">Ganti</button></div><p id="msgs" role="status"></p></div>`;
-const setSb=views.set;views.set=()=>setSb()+kartuSandi;
+const kartuSandi=()=>`<div class="card"><h2>Ganti kata sandi saya</h2><div class="row"><input id="sandibaru" type="password" placeholder="Minimal ${halSuper()?10:4} karakter" aria-label="Kata sandi baru"><button id="gantisandi">Ganti</button></div><p id="msgs" role="status"></p></div>`;
+const setSb=views.set;views.set=()=>setSb()+kartuSandi();
 const isian=(id,ph,type='text',val='')=>`<label class="isi">${ph}<br><input id="${id}" type="${type}" value="${esc(val)}" autocomplete="new-password"></label>`;
 const panggil=async body=>{const {error}=await sb.functions.invoke('kelola-akun',{body});if(!error)return;let m=error.message;try{m=(await error.context.json()).error||m}catch(e){}throw new Error(m)};
 views.super=()=>{const d=daftarSekolah,thn=new Date();thn.setFullYear(thn.getFullYear()+1);
   return `<div class="stats">${[['Sekolah',d.length],['Aktif',d.filter(x=>x.active).length],['Total siswa',d.reduce((n,x)=>n+(x.siswa||0),0)]].map(([t,n])=>`<div class="card"><span>${t}</span><b>${n}</b></div>`).join('')}</div>
-  <div class="card"><h2>Tambah sekolah</h2><p class="mut">Nama sekolah: diawali jenjang (SD, MI, SMP, MTs, SMA, SMK, MA) agar warnanya sesuai.<br>Kuota siswa: jumlah murid terbanyak yang boleh didaftarkan.<br>Aktif sampai: batas masa pakai sekolah.<br>Admin: mengatur data dan pengaturan sekolah. Wakasis: rekap dan pelanggaran. Piket: absensi dan perizinan.<br>Nama pengguna tanpa spasi, tidak boleh sama antar akun, termasuk di sekolah lain. Sandi minimal 10 karakter.</p><div class="row">${isian('ns','Nama sekolah')}${isian('nk','Kuota siswa','number',1000)}${isian('nt','Aktif sampai tanggal','date',iso(thn))}</div>
+  <div class="card"><h2>Tambah sekolah</h2><p class="mut">Nama sekolah: diawali jenjang (SD, MI, SMP, MTs, SMA, SMK, MA) agar warnanya sesuai.<br>Kuota siswa: jumlah murid terbanyak yang boleh didaftarkan.<br>Aktif sampai: batas masa pakai sekolah.<br>Admin: mengatur data dan pengaturan sekolah. Wakasis: rekap dan pelanggaran. Piket: absensi dan perizinan.<br>Nama pengguna tanpa spasi, tidak boleh sama antar akun, termasuk di sekolah lain. Sandi minimal 4 karakter.</p><div class="row">${isian('ns','Nama sekolah')}${isian('nk','Kuota siswa','number',1000)}${isian('nt','Aktif sampai tanggal','date',iso(thn))}</div>
   ${[['admin','Admin'],['waka','Wakasis'],['piket','Piket']].map(([r,t])=>`<div class="row" style="margin-top:.5rem">${isian('e_'+r,'Nama pengguna '+t)}${isian('p_'+r,'Kata sandi '+t,'password')}</div>`).join('')}
   <p><button class="main" id="tambahsekolah">Tambah sekolah</button></p><p id="msgx" role="status"></p></div>
   ${d.map(x=>`<div class="card"><h2>${esc(x.name)}</h2><p class="mut">${x.siswa||0} dari ${x.quota} siswa</p><div class="row"><label><input type="checkbox" id="a${x.id}" ${x.active?'checked':''}> Aktif</label>${isian('u'+x.id,'Aktif sampai','date',x.until)}${isian('q'+x.id,'Kuota','number',x.quota)}<button data-sk="${x.id}">Simpan</button></div>
   ${(x.akun||[]).map(a=>`<div class="row" style="margin-top:.5rem"><span style="flex:1">${esc(a.email.replace('@ark.local',''))} <small class="mut">${a.role}</small></span>${isian('s'+a.id,'Sandi baru','password')}<button data-sandi="${a.id}">Ganti sandi</button><button data-buang="${a.id}">Hapus akun</button></div>`).join('')}
-  <div class="row" style="margin-top:.8rem">${isian('e'+x.id,'Nama pengguna baru')}${isian('p'+x.id,'Sandi (min. 10)','password')}<select id="r${x.id}" aria-label="Peran"><option value="admin">Admin</option><option value="waka">Wakasis</option><option value="piket">Piket</option></select><button data-akun="${x.id}">Tambah akun</button></div></div>`).join('')}`+kartuSandi};
+  <div class="row" style="margin-top:.8rem">${isian('e'+x.id,'Nama pengguna baru')}${isian('p'+x.id,'Sandi (min. 10)','password')}<select id="r${x.id}" aria-label="Peran"><option value="admin">Admin</option><option value="waka">Wakasis</option><option value="piket">Piket</option></select><button data-akun="${x.id}">Tambah akun</button></div></div>`).join('')}`+kartuSandi()};
 document.addEventListener('click',async e=>{const b=e.target.closest('#gantisandi,#tambahsekolah,[data-sk],[data-sandi],[data-buang],[data-akun]');if(!b)return;
   const v=i=>(document.getElementById(i)?.value||'').trim(),d=b.dataset,pesanX=t=>{const h=$(b.id==='gantisandi'?'#msgs':'#msgx');if(h){h.textContent=t;h.scrollIntoView({block:'center'})}};
-  try{if(b.id==='gantisandi'){if(v('sandibaru').length<10)throw new Error('Minimal 10 karakter.');cek(await sb.auth.updateUser({password:v('sandibaru')}));return pesanX('Kata sandi diganti.')}
+  try{if(b.id==='gantisandi'){if(halSuper()&&v('sandibaru').length<10)throw new Error('Minimal 10 karakter.');cek(await sb.auth.updateUser({password:halSuper()?v('sandibaru'):sandiAkun(v('sandibaru'))}));return pesanX('Kata sandi diganti.')}
     if(d.buang&&!d.yakin){d.yakin=1;b.textContent='Yakin hapus?';return}
     if(b.id==='tambahsekolah'){if(!v('ns')||!v('e_admin'))throw new Error('Isi nama sekolah dan akun Admin.');
       const pakai=['admin','waka','piket'].filter(r=>v('e_'+r));
       if(new Set(pakai.map(r=>surel(v('e_'+r)))).size!==pakai.length)throw new Error('Nama pengguna Admin, Wakasis, dan Piket harus berbeda.');
-      if(pakai.some(r=>v('p_'+r).length<10))throw new Error('Setiap kata sandi minimal 10 karakter.');
-      await panggil({aksi:'sekolah',nama:v('ns'),kuota:+v('nk'),sampai:v('nt'),akun:['admin','waka','piket'].filter(r=>v('e_'+r)).map(r=>({role:r,email:surel(v('e_'+r)),password:v('p_'+r)}))})}
+      if(pakai.some(r=>v('p_'+r).length<4))throw new Error('Setiap kata sandi minimal 4 karakter.');
+      await panggil({aksi:'sekolah',nama:v('ns'),kuota:+v('nk'),sampai:v('nt'),akun:['admin','waka','piket'].filter(r=>v('e_'+r)).map(r=>({role:r,email:surel(v('e_'+r)),password:sandiAkun(v('p_'+r))}))})}
     else if(d.sk)cek(await sb.rpc('ark_super_set',{p_id:d.sk,p_aktif:document.getElementById('a'+d.sk).checked,p_sampai:v('u'+d.sk),p_kuota:+v('q'+d.sk)}));
-    else if(d.akun)await panggil({aksi:'akun',school_id:d.akun,email:surel(v('e'+d.akun)),password:v('p'+d.akun),role:v('r'+d.akun)});
-    else if(d.sandi)await panggil({aksi:'sandi',id:d.sandi,password:v('s'+d.sandi)});
+    else if(d.akun)await panggil({aksi:'akun',school_id:d.akun,email:surel(v('e'+d.akun)),password:sandiAkun(v('p'+d.akun)),role:v('r'+d.akun)});
+    else if(d.sandi)await panggil({aksi:'sandi',id:d.sandi,password:sandiAkun(v('s'+d.sandi))});
     else await panggil({aksi:'hapus',id:d.buang});
     await muatData();render();pesanX('Tersimpan.')}
   catch(x){pesanX(x.message)}});
