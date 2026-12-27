@@ -609,16 +609,22 @@ function sebabKamera(e){const t=String(e&&(e.name||'')+' '+(e.message||e));
   if(/NotReadable|TrackStart/i.test(t))return 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu tekan Nyalakan kamera.';
   if(/NotFound|Overconstrained/i.test(t))return 'Kamera tidak ditemukan. Tekan Nyalakan kamera untuk mencoba lagi.';
   return 'Kamera gagal: '+t.slice(0,120)}
-async function aturKamera(){const tampil=!!sid&&tab==='scan'&&mode==='qr',mau=tampil&&!kameraMati;panel.hidden=!tampil;
+async function aturKamera(){const tampil=!!sid&&tab==='scan'&&mode==='qr',mau=tampil&&!kameraMati&&!document.hidden;panel.hidden=!tampil;
   $('#tombolkamera').textContent=kameraMati?'Nyalakan kamera':'Matikan kamera';if(sibuk||mau===!!cam)return;sibuk=true;
-  try{if(mau){const c=new Html5Qrcode('reader'),id=localStorage.arkKamera;
-      await c.start(id||{facingMode:'environment'},{fps:10,qrbox:220},t=>{const k=t.trim().toUpperCase();if(k===terakhir&&Date.now()-waktuScan<5000)return;terakhir=k;waktuScan=Date.now();catat(k)});cam=c;
-      const s=$('#pilihkamera');if(s.options.length<2)for(const x of await Html5Qrcode.getCameras())s.add(new Option(x.label||x.id,x.id,false,x.id===id))}
+  try{if(mau){const id=localStorage.arkKamera,hasilScan=t=>{const k=t.trim().toUpperCase();if(k===terakhir&&Date.now()-waktuScan<5000)return;terakhir=k;waktuScan=Date.now();catat(k)};
+      let gagal;for(const pilihan of [id,{facingMode:'environment'},{facingMode:'environment'},{facingMode:'user'}].filter(Boolean)){
+        const c=new Html5Qrcode('reader');try{await c.start(pilihan,{fps:10,qrbox:220},hasilScan);cam=c;break}
+        catch(x){gagal=x;try{c.clear()}catch(y){}if(/NotAllowed|Permission/i.test(String(x)))break;await new Promise(r=>setTimeout(r,900))}}
+      if(!cam)throw gagal;hasil('');
+      // enumerateDevices tidak membuka kamera kedua (getCameras membukanya dan gagal di sebagian HP)
+      try{const s=$('#pilihkamera');if(s.options.length<2)(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput'&&x.deviceId).forEach((x,n)=>s.add(new Option(x.label||'Kamera '+(n+1),x.deviceId,false,x.deviceId===id)))}catch(y){}}
     else{const c=cam;cam=null;await c.stop()}}
   catch(e){kameraMati=true;localStorage.removeItem('arkKamera');hasil(sebabKamera(e))}
   sibuk=false;aturKamera()}
 panel.addEventListener('change',async e=>{if(e.target.id!=='pilihkamera')return;localStorage.arkKamera=e.target.value;kameraMati=true;await aturKamera();setTimeout(()=>{kameraMati=false;aturKamera()},500)});
 panel.addEventListener('click',e=>{if(e.target.closest('#tombolkamera')){kameraMati=!kameraMati;aturKamera()}});
+// Kamera dilepas saat pindah aplikasi agar bisa dipakai aplikasi lain, lalu dinyalakan lagi
+document.addEventListener('visibilitychange',()=>aturKamera());
 const renderAsli=render;render=function(){renderAsli();aturKamera()};
 // Setiap scan: bunyi, tampilkan hasil, lalu kirim WA setelah data tersimpan
 const catatAsli=catat;
