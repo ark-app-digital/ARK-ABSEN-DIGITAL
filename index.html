@@ -179,7 +179,7 @@ scan(){const isi={
     jari:`<h2>Sidik jari</h2><p class="mut">Simulasi mesin sidik jari: pilih siswa sebagai pemilik jari yang ditempelkan.</p><div class="row">${pilih('fs')}<button class="main" id="jari"><i data-lucide="fingerprint"></i>Tempelkan jari (simulasi)</button></div>`,
     manual:daftarManual()};
   return `<nav aria-label="Metode absensi">${[['qr','qr-code','Scan QR'],['jari','fingerprint','Sidik Jari'],['manual','pencil','Manual']].map(([k,i,t])=>`<button data-mode="${k}" class="${k===mode?'on':''}"><i data-lucide="${i}"></i>${t}</button>`).join('')}</nav><div class="card">${isi[mode]}<p id="msg" role="status"></p></div>${tabel()}`},
-izin(){const l=db.permits.map((p,i)=>`<tr><td>${esc(kelas[p.kode][0])}</td><td>${p.jenis}</td><td>${p.out}</td><td>${p.back||(p.jenis==='Keluar kelas'?`<button data-back="${i}">Catat kembali</button>`:'-')}</td><td><button data-pass="${i}">E-Pass</button></td></tr>`).join('');
+izin(){const l=db.permits.map((p,i)=>`<tr><td>${esc(kelas[p.kode][0])}</td><td>${p.jenis}</td><td>${p.out}</td><td>${p.back||(p.jenis==='Keluar kelas'?`<button data-back="${i}">Catat kembali</button>`:'-')}</td><td><button data-pass="${i}">E-Pass</button> <button data-hizin="${p.id}" style="color:#dc2626">Hapus</button></td></tr>`).join('');
   return `<div class="card noprint"><h2>Buat surat izin</h2><div class="row">${pilih('ps')}<select id="jn" aria-label="Jenis izin"><option>Keluar kelas</option><option>Pulang karena sakit</option><option>Panggilan</option><option>Lainnya</option></select><input id="al" placeholder="Alasan" aria-label="Alasan"><button class="main" id="buat">Buat izin</button></div><p id="msg" role="status"></p></div>
   <div class="card scroll noprint"><h2>Daftar izin</h2>${l?`<table><tr><th>Siswa</th><th>Jenis</th><th>Keluar</th><th>Kembali</th><th></th></tr>${l}</table>`:'<p class="mut">Belum ada izin hari ini.</p>'}</div><div id="slot"></div>`},
 set(){const s=db.school;return `<div class="card"><h2>Logo sekolah</h2><div class="row"><input type="file" id="logo" accept="image/png,image/jpeg,image/webp" aria-label="Unggah logo"><button id="hapuslogo">Hapus logo</button></div></div>
@@ -836,6 +836,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-wdaf
     while(c.length<3&&Date.now()<sampai&&!batal()){const x=await ambilWajah(v);if(x&&(!c.length||jarak(x,c[0])<0.45))c.push(x);info(`Pastikan hanya satu wajah, cahaya cukup. Terekam ${c.length} dari 3`);await jeda(700)}
     return c.length===3?c[0].map((_,i)=>+((c[0][i]+c[1][i]+c[2][i])/3).toFixed(4)):null});
   if(!d)return info('Pendaftaran tidak selesai. Coba lagi.');(db.wajah=db.wajah||{})[k]=d;save();render();info(kelas[k][0]+' terdaftar.')});
+// Hapus E-Pass: tekan dua kali. Jika sudah dipindai, jam pulang dari E-Pass itu ikut dibatalkan
+document.addEventListener('click',e=>{const b=e.target.closest('[data-hizin]');if(!b)return;const p=db.permits.find(x=>x.id===b.dataset.hizin);if(!p)return;
+  if(!b.dataset.yakin){b.dataset.yakin=1;b.textContent=p.pulang?'Yakin? Jam pulang ikut dihapus':'Yakin hapus?';return}
+  const a=db.att[p.kode];
+  if(p.pulang&&a&&a.ket===p.jenis+': '+p.alasan){if(a.in){delete a.out;delete a.ket}else delete db.att[p.kode]}
+  db.permits=db.permits.filter(x=>x!==p);save();render();const h=$('#msg');if(h)h.textContent='E-Pass dihapus.'});
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
