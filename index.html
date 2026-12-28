@@ -842,6 +842,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-hizin]');i
   const a=db.att[p.kode];
   if(p.pulang&&a&&a.ket===p.jenis+': '+p.alasan){if(a.in){delete a.out;delete a.ket}else delete db.att[p.kode]}
   db.permits=db.permits.filter(x=>x!==p);save();render();const h=$('#msg');if(h)h.textContent='E-Pass dihapus.'});
+// Status QR + Wajah di halaman Absensi
+const scanWajah=views.scan;views.scan=()=>{if(mode!=='qr')return scanWajah();const k=db.school.wajahKelas,n=Object.keys(db.wajah||{}).filter(x=>kelas[x]?.[1]===k).length;
+  return `<div class="card"><b><i data-lucide="scan-face"></i> QR + Wajah: ${k&&n?'AKTIF':'belum aktif'}</b><p class="mut" style="margin:.3rem 0 0">${k&&n?`Kelas ${esc(k)}, ${n} murid terdaftar. Setelah QR dipindai, kamera wajah terbuka.`:'Admin mengaktifkannya di Pengaturan > Verifikasi Wajah: pilih kelas, lalu daftarkan wajah murid.'}</p></div>`+scanWajah()};
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
