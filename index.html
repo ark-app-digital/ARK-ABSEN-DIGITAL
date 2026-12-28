@@ -110,7 +110,7 @@ async function mulai(f,...a){try{sid=await run(f,...a);await muatData();tab=user
   catch(e){sid='';tab='login';render();const h=$('#msg');if(h)h.textContent=e.message.replace('Error: ','');return false}}
 async function keluar(){await antrean;simpanSesi=false;await sb.auth.signOut({scope:'local'});sid='';user='';snap={};pasang({});tab='login';render();if(kodePiket())await mulai('masukPiket',kodePiket())}
 setInterval(async()=>{if(!sid||tertunda||!['dash','scan'].includes(tab)||mode==='manual'&&tab==='scan'||/INPUT|SELECT/.test(document.activeElement.tagName))return;
-  try{await muatData();render()}catch(e){if(e.message.includes('SESI'))keluar()}},45000);
+  try{await muatData();render()}catch(e){if(e.message.includes('SESI'))keluar()}},180000); // jeda diperpanjang agar kuota data hemat
 const jam=()=>new Date().toTimeString().slice(0,5),menit=t=>+t.slice(0,2)*60+ +t.slice(3);
 const tabs={dash:['layout-dashboard','Dashboard'],scan:['scan-line','Absensi'],izin:['file-check','Perizinan'],siswa:['users','Data Siswa'],rekap:['calendar-range','Rekap'],kartu:['id-card','Kartu Pelajar'],langgar:['shield-alert','Pelanggaran Murid'],super:['shield','Super Admin'],kalender:['calendar-days','Kalender'],set:['settings','Pengaturan']};
 let tab='scan',chart,cam,user='',mode='qr';
@@ -135,7 +135,7 @@ function tabel(){
   const semua=[...new Set(Object.values(kelas).map(v=>v[1]))].sort((a,b)=>tingkat(a)-tingkat(b)||a.localeCompare(b,'id',{numeric:true}));
   if(!semua.includes(kelasTabel))kelasTabel='';
   const daftar=urutNama().filter(([,v])=>!kelasTabel||v[1]===kelasTabel),sudah=daftar.filter(([k])=>db.att[k]).length;
-  const r=daftar.map(([k,v])=>{const a=db.att[k]||{};return `<tr><td>${esc(v[0])}<br><small>${k}</small></td><td>${esc(v[1])}</td><td>${a.status||'Belum absen'}${a.late?` (${a.late} mnt)`:''}</td><td>${a.in||'-'}</td><td>${a.out||'-'}${a.ket?`<br><small>${esc(a.ket)}</small>`:''}</td><td>${a.via||'-'}${a.wajah?`<br><small>Wajah: ${esc(a.wajah)}</small>`:''}</td>${user&&user!=='Wali Kelas'?`<td>${a.status?`<button data-abs="${k}">Hapus absen</button> ${a.out?`<button data-plg="${k}">Hapus pulang</button>`:''}`:''}</td>`:''}</tr>`}).join('');
+  const r=daftar.map(([k,v])=>{const a=db.att[k]||{};return `<tr><td>${esc(v[0])}${db.school.tanda?.[k]?' <b style="color:#dc2626">(Ditandai)</b>':''}<br><small>${k}</small></td><td>${esc(v[1])}</td><td>${a.status||'Belum absen'}${a.late?` (${a.late} mnt)`:''}</td><td>${a.in||'-'}</td><td>${a.out||'-'}${a.ket?`<br><small>${esc(a.ket)}</small>`:''}</td><td>${a.via||'-'}${a.wajah?`<br><small>Wajah: ${esc(a.wajah)}</small>`:''}</td>${user&&user!=='Wali Kelas'?`<td>${a.status?`<button data-abs="${k}">Hapus absen</button> ${a.out?`<button data-plg="${k}">Hapus pulang</button>`:''}`:''}</td>`:''}</tr>`}).join('');
   return `<div class="card"><h2>Kehadiran hari ini</h2><div class="row"><select id="tk" aria-label="Pilih kelas"><option value="">Semua kelas</option>${semua.map(n=>`<option ${n===kelasTabel?'selected':''}>${esc(n)}</option>`).join('')}</select></div><p class="mut">${sudah} dari ${daftar.length} siswa sudah tercatat</p><div class="scroll"><table><tr><th>Siswa</th><th>Kelas</th><th>Status</th><th>Masuk</th><th>Pulang</th><th>Metode</th>${user&&user!=='Wali Kelas'?'<th>Koreksi</th>':''}</tr>${r}</table></div></div>`;
 }
 
@@ -810,7 +810,7 @@ async function layarWajah(judul,kerja){if(sedangWajah)return null;sedangWajah=tr
 // Saat scan QR
 const catatTanpaWajah=catat;
 catat=function(kode,status,via){const m=kelas[kode],ref=db.wajah?.[kode],a=db.att[kode];
-  const perlu=!status&&(!via||via==='QR')&&m&&ref&&m[1]===db.school.wajahKelas&&(!a||(!a.out&&menit(jam())>=menit(db.school.out)));
+  const perlu=!status&&(!via||via==='QR')&&m&&ref&&(db.school.wajahKelas==='*'||m[1]===db.school.wajahKelas||db.school.tanda?.[kode])&&(!a||(!a.out&&menit(jam())>=menit(db.school.out)));
   if(!perlu)return catatTanpaWajah(kode,status,via);
   layarWajah('Cek wajah: '+m[0],async({v,info,el,batal})=>{for(;;){info('Hadapkan wajah ke kamera');const sampai=Date.now()+8000;
       while(Date.now()<sampai&&!batal()){const d=await ambilWajah(v);if(d&&jarak(d,ref)<0.5)return 'cocok';await jeda(250)}
@@ -822,11 +822,21 @@ catat=function(kode,status,via){const m=kelas[kode],ref=db.wajah?.[kode],a=db.at
     catatTanpaWajah(kode);if(db.att[kode]){db.att[kode].wajah=cek;save();render()}const h=$('#hasil');if(h&&!h.textContent.includes('Wajah'))h.textContent+=' (Wajah: '+cek+')'})};
 // Pendaftaran wajah: Admin > Pengaturan > Verifikasi Wajah
 SUB.splice(4,0,['wajah','Verifikasi Wajah','scan-face',/^Verifikasi/]);
-const setWajah=views.set;views.set=()=>{if(user!=='Admin Sekolah')return setWajah();const s=db.school,w=db.wajah||{},kls=[...new Set(Object.values(kelas).map(v=>v[1]))].sort();
-  return setWajah()+`<div class="card"><h2>Verifikasi wajah (uji coba)</h2><p class="mut">Daftarkan hanya murid yang orang tuanya sudah setuju. Murid yang tidak didaftarkan tetap absen dengan QR saja. Yang disimpan adalah angka ciri wajah, bukan foto.</p>
-  <div class="row"><select id="wkelas" aria-label="Kelas uji coba"><option value="">Tidak aktif</option>${kls.map(k=>`<option ${k===s.wajahKelas?'selected':''}>${esc(k)}</option>`).join('')}</select><button id="whapussemua">Hapus semua data wajah</button></div>
-  <p><label><input type="checkbox" id="wsetuju"> Orang tua murid yang akan didaftarkan sudah menyetujui</label></p><p id="msgf" role="status"></p>
-  <div class="scroll"><table>${urutNama().filter(([,v])=>v[1]===s.wajahKelas).map(([k,v])=>`<tr><td>${esc(v[0])}</td><td>${w[k]?'Terdaftar':'Belum'}</td><td><button data-wdaftar="${k}">${w[k]?'Daftar ulang':'Daftarkan wajah'}</button> ${w[k]?`<button data-whapus="${k}">Hapus</button>`:''}</td></tr>`).join('')}</table></div></div>`};
+let wLihat='';
+const setWajah=views.set;views.set=()=>{if(user!=='Admin Sekolah')return setWajah();const s=db.school,w=db.wajah||{},t=s.tanda||{},kls=[...new Set(Object.values(kelas).map(v=>v[1]))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true}));if(!kls.includes(wLihat))wLihat=kls[0]||'';
+  const opsi=(d,v)=>d.map(([a,b])=>`<option value="${esc(a)}" ${a===v?'selected':''}>${esc(b)}</option>`).join('');
+  const baris=(k,v)=>`<tr><td>${esc(v[0])}<br><small>${esc(v[1])}${t[k]?` | Ditandai ${esc(t[k].tgl)}: ${esc(t[k].ket)}`:''}</small></td><td>${w[k]?'Terdaftar':'Belum'}</td><td><button data-wdaftar="${k}">${w[k]?'Daftar ulang':'Daftarkan wajah'}</button> ${w[k]?`<button data-whapus="${k}">Hapus wajah</button> `:''}<button data-tanda="${k}">${t[k]?'Lepas tanda':'Tandai curang'}</button></td></tr>`;
+  const ditandai=urutNama().filter(([k])=>t[k]);
+  return setWajah()+`<div class="card"><h2>Verifikasi wajah</h2><p class="mut">Daftarkan hanya murid yang orang tuanya sudah setuju. Yang disimpan adalah angka ciri wajah, bukan foto. Murid yang ditandai selalu diperiksa saat scan, di kelas mana pun.</p>
+  <div class="row"><select id="wkelas" aria-label="Berlaku untuk">${opsi([['','Tidak aktif'],['*','Aktif untuk semua kelas'],...kls.map(k=>[k,'Aktif hanya kelas '+k])],s.wajahKelas||'')}</select><button id="whapussemua">Hapus semua data wajah</button></div>
+  <p><label><input type="checkbox" id="wsetuju"> Orang tua murid yang akan didaftarkan sudah menyetujui</label></p>
+  <div class="row"><select id="wlihat" aria-label="Tampilkan kelas">${opsi(kls.map(k=>[k,'Daftar murid kelas '+k]),wLihat)}</select><input id="wket" maxlength="120" placeholder="Alasan tanda, misalnya titip kartu" aria-label="Alasan tanda"></div><p id="msgf" role="status"></p>
+  <div class="scroll"><table>${urutNama().filter(([,v])=>v[1]===wLihat).map(([k,v])=>baris(k,v)).join('')}</table></div>
+  <h2 style="margin-top:1rem">Murid yang ditandai (${ditandai.length})</h2><div class="scroll"><table>${ditandai.map(([k,v])=>baris(k,v)).join('')||'<tr><td>Belum ada.</td></tr>'}</table></div></div>`};
+document.addEventListener('change',e=>{if(e.target.id==='wlihat'){wLihat=e.target.value;render()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tanda]');if(!b)return;const k=b.dataset.tanda,t={...db.school.tanda};
+  if(t[k])delete t[k];else{const ket=$('#wket').value.trim();if(!ket){$('#msgf').textContent='Isi alasan tanda terlebih dahulu.';return}t[k]={ket,tgl:iso(new Date())}}
+  db.school.tanda=t;save();render()});
 document.addEventListener('change',e=>{if(e.target.id!=='wkelas')return;db.school.wajahKelas=e.target.value;save();render()});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-wdaftar],[data-whapus],#whapussemua');if(!b)return;const info=t=>{const h=$('#msgf');if(h)h.textContent=t};
   if(b.id==='whapussemua'){if(!b.dataset.yakin){b.dataset.yakin=1;b.textContent='Tekan lagi untuk menghapus';return}db.wajah={};save();render();return info('Semua data wajah dihapus.')}
@@ -843,8 +853,17 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-hizin]');i
   if(p.pulang&&a&&a.ket===p.jenis+': '+p.alasan){if(a.in){delete a.out;delete a.ket}else delete db.att[p.kode]}
   db.permits=db.permits.filter(x=>x!==p);save();render();const h=$('#msg');if(h)h.textContent='E-Pass dihapus.'});
 // Status QR + Wajah di halaman Absensi
-const scanWajah=views.scan;views.scan=()=>{if(mode!=='qr')return scanWajah();const k=db.school.wajahKelas,n=Object.keys(db.wajah||{}).filter(x=>kelas[x]?.[1]===k).length;
-  return `<div class="card"><b><i data-lucide="scan-face"></i> QR + Wajah: ${k&&n?'AKTIF':'belum aktif'}</b><p class="mut" style="margin:.3rem 0 0">${k&&n?`Kelas ${esc(k)}, ${n} murid terdaftar. Setelah QR dipindai, kamera wajah terbuka.`:'Admin mengaktifkannya di Pengaturan > Verifikasi Wajah: pilih kelas, lalu daftarkan wajah murid.'}</p></div>`+scanWajah()};
+const scanWajah=views.scan;views.scan=()=>{if(mode!=='qr')return scanWajah();const k=db.school.wajahKelas,n=Object.keys(db.wajah||{}).filter(x=>kelas[x]&&(k==='*'||kelas[x][1]===k)).length;
+  return `<div class="card"><b><i data-lucide="scan-face"></i> QR + Wajah: ${k&&n?'AKTIF':'belum aktif'}</b><p class="mut" style="margin:.3rem 0 0">${k&&n?`${k==='*'?'Semua kelas':'Kelas '+esc(k)}, ${n} murid terdaftar. Setelah QR dipindai, kamera wajah terbuka.`:'Admin mengaktifkannya di Pengaturan > Verifikasi Wajah: pilih kelas, lalu daftarkan wajah murid.'}</p></div>`+scanWajah()};
+// Murid ditandai tanpa data wajah: petugas wajib memeriksa langsung. Layar tidak menyebut alasannya
+const catatTanda=catat;
+catat=function(kode,status,via){const m=kelas[kode],a=db.att[kode];
+  if(status||(via&&via!=='QR')||!m||!db.school.tanda?.[kode]||db.wajah?.[kode]||(a&&(a.out||menit(jam())<menit(db.school.out))))return catatTanda(kode,status,via);
+  if($('#periksa'))return;bip(false);
+  const el=document.createElement('div');el.id='periksa';el.style.cssText='position:fixed;inset:0;z-index:90;background:rgba(7,16,31,.95);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:1rem;text-align:center';
+  el.innerHTML=`<h2>Perlu pemeriksaan petugas</h2><p>${esc(m[0])} (${esc(m[1])})<br>Pastikan yang hadir adalah pemilik kartu.</p><div class="row" style="justify-content:center"><button class="main" data-p="ya">Orangnya benar, catat</button><button data-p="tidak">Tolak</button></div>`;
+  el.onclick=e=>{const p=e.target.closest('[data-p]')?.dataset.p;if(!p)return;el.remove();if(p==='ya'){catatTanda(kode,status,via);if(db.att[kode]){db.att[kode].wajah='diperiksa petugas';save();render()}}else{const h=$('#hasil');if(h)h.textContent=m[0]+': tidak dicatat'}};
+  document.body.append(el)};
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
