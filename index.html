@@ -779,20 +779,19 @@ catat=function(kode,status,via){if(!/^ARK-/.test(kode))return catatKartu(kode,st
   if(kirimWa){const body={kode:p.kode,tgl:kunci};antrean.then(()=>sb.functions.invoke('kirim-wa',{body}))}};
 // Cetak E-Pass: printer struk 58/80 mm atau printer biasa
 const epassDasar=epass;
-epass=function(p){epassDasar(p);const el=$('#pass');el.insertAdjacentHTML('beforeend',`<br><br><small style="color:#000">${p.jenis==='Keluar kelas'?'Pindai saat kembali ke kelas':'Pindai di gerbang saat pulang'}</small>`);
-  el.insertAdjacentHTML('afterend','<div class="row noprint" style="justify-content:center;margin-top:.6rem"><button class="main" data-cetak="58">Cetak struk 58 mm</button><button data-cetak="80">Cetak struk 80 mm</button><button data-cetak="a4">Printer biasa</button></div>')};
-function cetakPass(ukuran){const asal=$('#pass');if(!asal)return;$('#cetak')?.remove();$('#gayacetak')?.remove();
+epass=function(p){epassDasar(p);const el=$('#pass');setTimeout(()=>{if(window.lucide)lucide.createIcons()},0);el.insertAdjacentHTML('beforeend',`<br><br><small style="color:#000">${p.jenis==='Keluar kelas'?'Pindai saat kembali ke kelas':'Pindai di gerbang saat pulang'}</small>`);
+  el.insertAdjacentHTML('afterend','<div class="row noprint" style="justify-content:center;margin-top:.6rem"><button class="main" data-cetak="1"><i data-lucide="printer"></i>Cetak</button></div>')};
+function cetakPass(){const asal=$('#pass');if(!asal)return;$('#cetak')?.remove();$('#gayacetak')?.remove();
   const salin=asal.cloneNode(true);salin.removeAttribute('id');
   const c=asal.querySelector('#qr canvas'),q=salin.querySelector('#qr');if(c&&q)q.innerHTML=`<img src="${c.toDataURL()}" alt="QR E-Pass">`;
   const kotak=document.createElement('div');kotak.id='cetak';kotak.append(salin);document.body.append(kotak);
-  const lebar={58:48,80:72,a4:90}[ukuran],gaya=document.createElement('style');gaya.id='gayacetak';
-  gaya.textContent=`#cetak{position:fixed;left:-999px;top:0}#cetak>div{width:${lebar}mm;margin:0 auto;padding:2mm;background:#fff;color:#000;text-align:center;font:${ukuran==='58'?11:13}px/1.35 monospace}#cetak img{width:${ukuran==='58'?32:40}mm;height:auto;margin:2mm auto;display:block}#cetak hr{border:0;border-top:1px dashed #000}
-  @media print{html,body{background:#fff!important;min-height:0;padding:0!important;margin:0}body>*:not(#cetak){display:none!important}#cetak{position:static}}`;
-  document.head.append(gaya);
-  if(ukuran!=='a4'){const tinggi=Math.ceil(kotak.firstChild.offsetHeight*0.2646)+8;gaya.textContent+=`@page{size:${ukuran}mm ${Math.max(tinggi,80)}mm;margin:0}`}else gaya.textContent+='@page{size:auto;margin:12mm}';
-  const img=kotak.querySelector('img'),jalan=()=>window.print();if(img&&!img.complete)img.onload=jalan;else jalan()}
+  const gaya=document.createElement('style');gaya.id='gayacetak';
+  // Lebar mengikuti kertas printer (struk 58/80 mm atau biasa), paling lebar 72 mm
+  gaya.textContent=`#cetak{display:none}@media print{@page{margin:0}html,body{background:#fff!important;min-height:0;padding:0!important;margin:0}body>*:not(#cetak){display:none!important}#cetak{display:block}
+  #cetak>div{box-sizing:border-box;width:100%;max-width:72mm;margin:0 auto;padding:2mm;color:#000;text-align:center;font:11px/1.35 monospace}#cetak img{width:70%;max-width:38mm;margin:2mm auto;display:block}#cetak hr{border:0;border-top:1px dashed #000}}`;
+  document.head.append(gaya);const img=kotak.querySelector('img'),jalan=()=>window.print();if(img&&!img.complete)img.onload=jalan;else jalan()}
 addEventListener('afterprint',()=>{$('#cetak')?.remove();$('#gayacetak')?.remove()});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-cetak]');if(b)cetakPass(b.dataset.cetak)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cetak]');if(b)cetakPass()});
 function epass(p){
   $('#slot').innerHTML=`<div id="pass">${db.school.logo?`<div class="logo">${logo()}</div>`:''}<b>${esc(db.school.name)}</b><br>${esc(db.school.addr)}<hr><b>SURAT IZIN DIGITAL</b><br>${esc(kelas[p.kode][0])} (${esc(kelas[p.kode][1])})<br>${p.jenis}<br>${esc(p.alasan)}<br>Jam ${p.out}<div id="qr"></div>${p.id}${db.school.kepsek?`<br><br>Kepala Sekolah<br><br>${esc(db.school.kepsek)}<br>${esc(db.school.nip?'NIP '+db.school.nip:'')}`:''}</div>`;
   if(window.QRCode)new QRCode($('#qr'),{text:p.id,width:130,height:130});
